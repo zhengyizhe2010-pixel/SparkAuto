@@ -7,26 +7,88 @@ import android.provider.Settings;
 import android.net.Uri;
 import android.view.*;
 import android.widget.*;
-import java.util.*;
 
 public class MainActivity extends Activity {
-    private EditText names;
+    private EditText douyinNames, kuaishouNames;
     private boolean waitingForAlarmPermission = false;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root=new LinearLayout(this); root.setOrientation(1); root.setPadding(32,32,32,32);
-        TextView title=new TextView(this); title.setText("🔥 Spark Auto"); title.setTextSize(26); root.addView(title);
-        TextView info=new TextView(this); info.setText("每天 13:00 提醒（阿根廷当地时间）\n消息内容：.\n此版本需要你手动确认并发送，不会自动读取聊天或发送消息。"); root.addView(info);
-        names=new EditText(this); names.setHint("好友昵称备注（每行一个）"); names.setMinLines(3); names.setGravity(Gravity.TOP); root.addView(names);
-        Button save=new Button(this); save.setText("保存好友备注"); save.setOnClickListener(v->{getSharedPreferences("spark",0).edit().putString("names",names.getText().toString()).apply(); Toast.makeText(this,"已保存",Toast.LENGTH_SHORT).show();}); root.addView(save);
-        Button schedule=new Button(this); schedule.setText("开启每日 13:00 提醒"); schedule.setOnClickListener(v->enableDailyReminder()); root.addView(schedule);
-        Button d=new Button(this); d.setText("打开抖音"); d.setOnClickListener(v->open("com.ss.android.ugc.aweme")); root.addView(d);
-        Button k=new Button(this); k.setText("打开快手"); k.setOnClickListener(v->open("com.smile.gifmaker")); root.addView(k);
-        Button copy=new Button(this); copy.setText("复制消息 ."); copy.setOnClickListener(v->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE); cm.setPrimaryClip(ClipData.newPlainText("续火花",".")); Toast.makeText(this,"已复制 .",Toast.LENGTH_SHORT).show();}); root.addView(copy);
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(1);
+        root.setPadding(32,24,32,24);
+
+        TextView title=new TextView(this);
+        title.setText("🔥 Spark Auto");
+        title.setTextSize(26);
+        root.addView(title);
+
+        TextView info=new TextView(this);
+        info.setText("每天 13:00 提醒（阿根廷当地时间）\n按平台保存好友昵称；打开平台并复制消息 .\n请自行核对好友并确认发送。");
+        root.addView(info);
+
+        TextView dLabel=new TextView(this);
+        dLabel.setText("抖音好友昵称（每行一个）");
+        root.addView(dLabel);
+        douyinNames=new EditText(this);
+        douyinNames.setHint("输入抖音好友昵称");
+        douyinNames.setMinLines(2);
+        douyinNames.setGravity(Gravity.TOP);
+        root.addView(douyinNames);
+
+        TextView kLabel=new TextView(this);
+        kLabel.setText("快手好友昵称（每行一个）");
+        root.addView(kLabel);
+        kuaishouNames=new EditText(this);
+        kuaishouNames.setHint("输入快手好友昵称");
+        kuaishouNames.setMinLines(2);
+        kuaishouNames.setGravity(Gravity.TOP);
+        root.addView(kuaishouNames);
+
+        Button save=new Button(this);
+        save.setText("保存好友名单");
+        save.setOnClickListener(v->{
+            getSharedPreferences("spark",0).edit()
+                .putString("douyin_names",douyinNames.getText().toString())
+                .putString("kuaishou_names",kuaishouNames.getText().toString())
+                .apply();
+            Toast.makeText(this,"好友名单已保存在本机",Toast.LENGTH_SHORT).show();
+        });
+        root.addView(save);
+
+        Button schedule=new Button(this);
+        schedule.setText("开启每日 13:00 提醒");
+        schedule.setOnClickListener(v->enableDailyReminder());
+        root.addView(schedule);
+
+        Button d=new Button(this);
+        d.setText("准备抖音：打开应用并复制 .");
+        d.setOnClickListener(v->preparePlatform("com.ss.android.ugc.aweme","抖音"));
+        root.addView(d);
+
+        Button k=new Button(this);
+        k.setText("准备快手：打开应用并复制 .");
+        k.setOnClickListener(v->preparePlatform("com.smile.gifmaker","快手"));
+        root.addView(k);
+
         setContentView(root);
-        names.setText(getSharedPreferences("spark",0).getString("names",""));
-        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},41);
+        douyinNames.setText(getSharedPreferences("spark",0).getString("douyin_names",""));
+        kuaishouNames.setText(getSharedPreferences("spark",0).getString("kuaishou_names",""));
+
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},41);
+    }
+
+    private void preparePlatform(String packageName,String label) {
+        android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("续火花","."));
+        Intent i=getPackageManager().getLaunchIntentForPackage(packageName);
+        if(i==null) {
+            Toast.makeText(this,label+"未安装；消息 . 已复制",Toast.LENGTH_LONG).show();
+            return;
+        }
+        startActivity(i);
+        Toast.makeText(this,"已打开"+label+"，消息 . 已复制。请核对好友后自行发送。",Toast.LENGTH_LONG).show();
     }
 
     private void enableDailyReminder() {
@@ -60,15 +122,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void open(String p){ Intent i=getPackageManager().getLaunchIntentForPackage(p); if(i==null){Toast.makeText(this,"未安装该应用",Toast.LENGTH_SHORT).show();return;} startActivity(i); }
-
     public static void scheduleDaily(Context c) {
         AlarmManager am=(AlarmManager)c.getSystemService(ALARM_SERVICE);
         if(Build.VERSION.SDK_INT>=31 && !am.canScheduleExactAlarms()) return;
         Intent i=new Intent(c,ReminderReceiver.class);
         PendingIntent pi=PendingIntent.getBroadcast(c,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Calendar cal=Calendar.getInstance(); cal.set(Calendar.HOUR_OF_DAY,13); cal.set(Calendar.MINUTE,0); cal.set(Calendar.SECOND,0); cal.set(Calendar.MILLISECOND,0);
-        if(cal.getTimeInMillis()<=System.currentTimeMillis()) cal.add(Calendar.DAY_OF_YEAR,1);
+        java.util.Calendar cal=java.util.Calendar.getInstance();
+        cal.set(java.util.Calendar.HOUR_OF_DAY,13);
+        cal.set(java.util.Calendar.MINUTE,0);
+        cal.set(java.util.Calendar.SECOND,0);
+        cal.set(java.util.Calendar.MILLISECOND,0);
+        if(cal.getTimeInMillis()<=System.currentTimeMillis()) cal.add(java.util.Calendar.DAY_OF_YEAR,1);
         am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,cal.getTimeInMillis(),pi);
     }
 }
