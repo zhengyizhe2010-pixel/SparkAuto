@@ -9,7 +9,7 @@ import android.view.*;
 import android.widget.*;
 
 public class MainActivity extends Activity {
-    private EditText douyinNames, kuaishouNames;
+    private EditText douyinNames, kuaishouNames, douyinLink, kuaishouLink;
     private boolean waitingForAlarmPermission = false;
 
     @Override public void onCreate(Bundle b) {
@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView info=new TextView(this);
-        info.setText("每天 13:00 提醒（阿根廷当地时间）\n按平台保存好友昵称；打开平台并复制消息 .\n请自行核对好友并确认发送。");
+        info.setText("每天 13:00 提醒（阿根廷当地时间）\n可保存好友昵称和你提供的好友分享链接。\n链接会交给对应 App/浏览器打开；是否进入聊天页由平台决定。发送前请核对好友。");
         root.addView(info);
 
         TextView dLabel=new TextView(this);
@@ -36,6 +36,10 @@ public class MainActivity extends Activity {
         douyinNames.setGravity(Gravity.TOP);
         root.addView(douyinNames);
 
+        douyinLink=new EditText(this);
+        douyinLink.setHint("可选：粘贴抖音好友分享链接");
+        root.addView(douyinLink);
+
         TextView kLabel=new TextView(this);
         kLabel.setText("快手好友昵称（每行一个）");
         root.addView(kLabel);
@@ -45,14 +49,20 @@ public class MainActivity extends Activity {
         kuaishouNames.setGravity(Gravity.TOP);
         root.addView(kuaishouNames);
 
+        kuaishouLink=new EditText(this);
+        kuaishouLink.setHint("可选：粘贴快手好友分享链接");
+        root.addView(kuaishouLink);
+
         Button save=new Button(this);
-        save.setText("保存好友名单");
+        save.setText("保存好友名单和链接");
         save.setOnClickListener(v->{
             getSharedPreferences("spark",0).edit()
                 .putString("douyin_names",douyinNames.getText().toString())
                 .putString("kuaishou_names",kuaishouNames.getText().toString())
+                .putString("douyin_link",douyinLink.getText().toString().trim())
+                .putString("kuaishou_link",kuaishouLink.getText().toString().trim())
                 .apply();
-            Toast.makeText(this,"好友名单已保存在本机",Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,"好友名单和链接已保存在本机",Toast.LENGTH_SHORT).show();
         });
         root.addView(save);
 
@@ -62,21 +72,57 @@ public class MainActivity extends Activity {
         root.addView(schedule);
 
         Button d=new Button(this);
-        d.setText("准备抖音：打开应用并复制 .");
-        d.setOnClickListener(v->preparePlatform("com.ss.android.ugc.aweme","抖音"));
+        d.setText("尝试打开抖音好友链接");
+        d.setOnClickListener(v->openFriendLink(douyinLink,"com.ss.android.ugc.aweme","抖音"));
         root.addView(d);
 
         Button k=new Button(this);
-        k.setText("准备快手：打开应用并复制 .");
-        k.setOnClickListener(v->preparePlatform("com.smile.gifmaker","快手"));
+        k.setText("尝试打开快手好友链接");
+        k.setOnClickListener(v->openFriendLink(kuaishouLink,"com.smile.gifmaker","快手"));
         root.addView(k);
 
+        Button dHome=new Button(this);
+        dHome.setText("打开抖音并复制消息 .");
+        dHome.setOnClickListener(v->preparePlatform("com.ss.android.ugc.aweme","抖音"));
+        root.addView(dHome);
+
+        Button kHome=new Button(this);
+        kHome.setText("打开快手并复制消息 .");
+        kHome.setOnClickListener(v->preparePlatform("com.smile.gifmaker","快手"));
+        root.addView(kHome);
+
         setContentView(root);
-        douyinNames.setText(getSharedPreferences("spark",0).getString("douyin_names",""));
-        kuaishouNames.setText(getSharedPreferences("spark",0).getString("kuaishou_names",""));
+        android.content.SharedPreferences prefs=getSharedPreferences("spark",0);
+        douyinNames.setText(prefs.getString("douyin_names",""));
+        kuaishouNames.setText(prefs.getString("kuaishou_names",""));
+        douyinLink.setText(prefs.getString("douyin_link",""));
+        kuaishouLink.setText(prefs.getString("kuaishou_link",""));
 
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},41);
+    }
+
+    private void openFriendLink(EditText field,String packageName,String label) {
+        String raw=field.getText().toString().trim();
+        if(raw.isEmpty()) {
+            Toast.makeText(this,"请先粘贴"+label+"好友分享链接",Toast.LENGTH_LONG).show();
+            return;
+        }
+        Uri uri=Uri.parse(raw);
+        String scheme=uri.getScheme();
+        if(!("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) || uri.getHost()==null) {
+            Toast.makeText(this,"链接格式不正确，请粘贴 http/https 分享链接",Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent view=new Intent(Intent.ACTION_VIEW,uri);
+        view.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(view);
+        } catch(Exception e) {
+            Intent launch=getPackageManager().getLaunchIntentForPackage(packageName);
+            if(launch!=null) startActivity(launch);
+            else Toast.makeText(this,label+"未安装，无法打开链接",Toast.LENGTH_LONG).show();
+        }
     }
 
     private void preparePlatform(String packageName,String label) {
